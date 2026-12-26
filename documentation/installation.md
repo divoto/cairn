@@ -141,6 +141,56 @@ Without it the dashboard still works. The panels that read these measurements
 show an explanatory empty state rather than a zero, and say whether the beacon
 is off or simply has not been reported to in the selected period.
 
+### Outbound links
+
+The beacon can also report which sites your links send people to. It is off
+until you ask for it:
+
+```env
+CAIRN_OUTBOUND_LINKS=true
+```
+
+It adds about 600 bytes to the inline script and an Outbound links panel to the
+dashboard. Only the host is sent and stored: a link to
+`https://example.com/reset?token=…` is recorded as `example.com`. A click counts
+only if the server recorded that visitor viewing that page within the last hour.
+`Beacon::cspHash()` covers whichever parts are switched on, so if you pin the
+hash in a header, read it again after changing this.
+
+## Optional: goals
+
+A goal is something you want visitors to do: view a route, or fire an event or
+conversion.
+
+```php
+// config/cairn.php
+'goals' => [
+    'Checkout finished' => ['route' => 'checkout.complete'],
+    'Signed up'         => ['event' => 'signed_up'],
+],
+```
+
+The Goals panel shows how often each was reached and that number as a share of
+sessions. Reaching a goal twice in one visit counts twice. Goals are read from
+figures Cairn already keeps, so a new one shows its history immediately. Each is
+a single step; Cairn does not chain them into a funnel.
+
+## Optional: annotations
+
+Mark a moment on the overview chart, so a change in traffic sits next to its
+cause. The usual place is the end of a deploy script:
+
+```bash
+php artisan cairn:annotate "Deployed v3"
+php artisan cairn:annotate "Newsletter sent" --at="2026-12-20 09:00"
+php artisan cairn:annotate --list
+php artisan cairn:annotate --delete=12
+```
+
+or from code, with `Cairn::annotate('Deployed v3')`. Times are UTC, like
+everything on the dashboard. Everyone who can open the dashboard sees the label,
+and it is kept until you delete it, so leave people's names out of it.
+
 ## Optional: Redis
 
 ```env

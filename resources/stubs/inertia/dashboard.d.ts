@@ -47,7 +47,15 @@ export interface Widget {
     rows: ReportRow[];
 }
 
+/** A moment somebody marked: a deploy, a campaign, an outage. */
+export interface Annotation {
+    id: number;
+    label: string;
+    at: string;
+}
+
 export interface Filters {
+    /** A key of `ranges`, or 'custom' when the window came from dates. */
     range: string;
     rangeLabel: string;
     comparison: 'none' | 'previous_period' | 'previous_year';
@@ -60,5 +68,6 @@ export interface Filters {
 export interface DashboardProps {
     filters: Filters;
     ranges: Record<string, string>;
+    annotations: Annotation[];
     widgets: Widget[];
 }

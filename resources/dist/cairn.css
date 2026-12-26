@@ -4,12 +4,17 @@
  * Hand-written and inlined rather than generated. The project forbids a build
  * step, and shipping a pre-built Tailwind bundle would mean committing a
  * megabyte of mostly-unused CSS that nobody can review — a build artefact
- * whose source cannot be usefully diffed. This is roughly 8KB, and every rule
+ * whose source cannot be usefully diffed. This is roughly 17KB, and every rule
  * in it is on the page.
  *
  * Both themes are defined. The dashboard follows the operating system by
  * default; the toggle in the masthead pins it either way.
  */
+
+/* Told to the browser too, so its own controls match. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 :root {
     --page: #fbfbfa;
@@ -22,6 +27,8 @@
     --accent: #3d6b5c;
     --accent-soft: #e8f0ed;
     --bar: #c9d8d2;
+    --views: #2a8f6f;
+    --visitors: #7a5bd0;
     --up: #2f6b4f;
     --down: #9a3b32;
     --focus: #3d6b5c;
@@ -42,6 +49,8 @@
         --accent: #8fc0ae;
         --accent-soft: #22302b;
         --bar: #35544a;
+        --views: #35a583;
+        --visitors: #9176e0;
         --up: #7fbf9b;
         --down: #d98d84;
         --focus: #8fc0ae;
@@ -60,6 +69,8 @@
     --accent: #8fc0ae;
     --accent-soft: #22302b;
     --bar: #35544a;
+    --views: #35a583;
+    --visitors: #9176e0;
     --up: #7fbf9b;
     --down: #d98d84;
     --focus: #8fc0ae;
@@ -77,6 +88,8 @@
     --accent: #3d6b5c;
     --accent-soft: #e8f0ed;
     --bar: #c9d8d2;
+    --views: #2a8f6f;
+    --visitors: #7a5bd0;
     --up: #2f6b4f;
     --down: #9a3b32;
     --focus: #3d6b5c;
@@ -215,6 +228,52 @@ a { color: inherit; }
     font-weight: 600;
 }
 
+/* A window of dates. The browser's own date control: no script, and the
+   calendar people already know. */
+.dates {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    padding: 3px;
+    font-size: 13.5px;
+}
+.dates.is-active { border-color: var(--accent); }
+.dates label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.dates label { position: relative; }
+.dates input {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    padding: 4px 2px;
+    min-width: 0;
+}
+.dates .dash { color: var(--ink-faint); }
+.dates button {
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 0;
+    border-radius: 7px;
+    padding: 5px 12px;
+    cursor: pointer;
+}
+.dates .step {
+    padding: 3px 10px 5px;
+    border-radius: 7px;
+    font-size: 17px;
+    line-height: 1.2;
+    text-decoration: none;
+    color: var(--ink-soft);
+}
+.dates a.step:hover { background: var(--accent-soft); color: var(--accent); }
+.dates span.step { opacity: .35; }
+
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .chip {
@@ -252,6 +311,7 @@ a { color: inherit; }
 }
 
 .panel-wide { grid-column: 1 / -1; }
+.filters + .panel-wide { margin-bottom: var(--gap); }
 
 .panel h2 {
     margin: 0;
@@ -321,21 +381,172 @@ a { color: inherit; }
 
 /* Chart ---------------------------------------------------------------- */
 
-.chart { width: 100%; height: auto; display: block; overflow: visible; }
-.chart-area { fill: var(--accent-soft); }
-.chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
-.chart-grid { stroke: var(--edge-soft); stroke-width: 1; }
-.chart-label { fill: var(--ink-faint); font-size: 10px; }
+.withheld { margin: -8px 0 18px; }
 
-/* Hover readout. The <title> in each group is what the browser shows; these
-   rules only mark which point the tooltip belongs to. */
-.chart-hit { fill: transparent; }
-.chart-dot { fill: var(--accent); opacity: 0; }
-.chart-point:hover .chart-hit { fill: var(--accent-soft); }
-.chart-point:hover .chart-dot { opacity: 1; }
+.legend {
+    display: flex;
+    gap: 16px;
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+}
+.legend li { display: flex; align-items: center; gap: 7px; }
+
+.key { width: 12px; height: 3px; border-radius: 2px; flex: none; }
+.key-views { background: var(--views); }
+.key-visitors { background: var(--visitors); }
+
+/* The gutters hold the axis labels; the plot is what is left. */
+.chart { position: relative; height: 290px; padding: 10px 6px 26px 40px; }
+.chart-plot { position: relative; height: 100%; }
+.chart-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+.chart-grid { stroke: var(--edge-soft); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart-area { fill: url(#cairn-fill); }
+.fill-top { stop-color: var(--views); stop-opacity: .34; }
+.fill-bottom { stop-color: var(--views); stop-opacity: .02; }
+.chart-line {
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+.line-views { stroke: var(--views); }
+.line-visitors { stroke: var(--visitors); stroke-width: 2; }
+
+.chart-y, .chart-x { position: absolute; font-size: 11px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.chart-y { left: 0; top: 10px; bottom: 26px; width: 30px; }
+.chart-y span { position: absolute; right: 0; transform: translateY(-50%); }
+.chart-x { left: 40px; right: 6px; bottom: 0; height: 16px; }
+.chart-x span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.chart-x .at-start { transform: none; }
+.chart-x .at-end { transform: translateX(-100%); }
+
+/* The high point, labelled for good. */
+.chart-peak { position: absolute; width: 0; height: 0; }
+.chart-peak::before, .chart-now {
+    content: "";
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px;
+    border-radius: 50%;
+    background: var(--views);
+    box-shadow: 0 0 0 2px var(--panel);
+}
+.chart-peak b {
+    position: absolute;
+    left: 0;
+    bottom: 9px;
+    transform: translateX(-50%);
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--panel);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.chart-peak.at-start b { transform: translateX(-6px); }
+.chart-peak.at-end b { transform: translateX(calc(-100% + 6px)); }
+
+/* A deploy, a campaign, an outage. */
+.chart-mark { position: absolute; top: 0; bottom: 0; border-left: 1.5px dashed var(--ink-faint); }
+.chart-mark::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: -5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    transform: rotate(45deg);
+    background: var(--ink-soft);
+}
+
+.annotations { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; }
+.annotations li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.annotations time { color: var(--ink-faint); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Hover readout. One column per point; CSS alone shows what is inside it. */
+.chart-hit { position: absolute; top: 0; bottom: 0; }
+.chart-hit::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--ink-faint);
+    opacity: 0;
+}
+.chart-dot {
+    position: absolute;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--panel);
+    opacity: 0;
+}
+.dot-views { background: var(--views); }
+.dot-visitors { background: var(--visitors); }
+
+.chart-tip {
+    position: absolute;
+    left: 50%;
+    top: 8px;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: grid;
+    gap: 3px;
+    min-width: 132px;
+    padding: 9px 12px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .14);
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    white-space: nowrap;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+}
+.tip-right .chart-tip { left: calc(50% + 12px); transform: none; }
+.tip-left .chart-tip { left: auto; right: calc(50% + 12px); transform: none; }
+.tip-when { font-size: 11.5px; color: var(--ink-faint); }
+.tip-row { display: flex; align-items: center; gap: 7px; }
+.tip-row b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.tip-note {
+    margin-top: 3px;
+    padding-top: 5px;
+    border-top: 1px solid var(--edge-soft);
+    color: var(--ink);
+    max-width: 220px;
+    white-space: normal;
+}
+
+.chart-hit:hover { z-index: 3; }
+.chart-hit:hover::before, .chart-hit:hover .chart-dot { opacity: 1; }
+.chart-hit:hover .chart-tip { visibility: visible; opacity: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
-    .chart-dot { transition: opacity 120ms ease-out; }
+    .chart-dot, .chart-tip { transition: opacity 120ms ease-out; }
+    .chart-draw { animation: cairn-draw 700ms cubic-bezier(.3, .7, .3, 1); }
+    .chart-now::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: var(--views);
+        animation: cairn-now 2.4s ease-out infinite;
+    }
+    @keyframes cairn-draw { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% 0 -10% 0); } }
+    @keyframes cairn-now { from { transform: scale(1); opacity: .6; } 70%, to { transform: scale(3); opacity: 0; } }
 }
 
 details.data { margin-top: 10px; }
@@ -473,4 +684,8 @@ a.cell:hover { background: var(--accent-soft); color: var(--accent); }
     .stats { grid-template-columns: repeat(2, 1fr); }
     .brand-text small { display: none; }
     .stat-value { font-size: 23px; }
+    .chart { height: 230px; padding-left: 34px; }
+    .chart-x { left: 34px; }
+    .chart-x span:nth-child(even) { display: none; }
+    .dates { width: 100%; justify-content: space-between; }
 }

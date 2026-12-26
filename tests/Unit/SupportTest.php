@@ -284,7 +284,7 @@ it('applies the configured prefix to every table', function (): void {
         ->and(Tables::aggregates())->toBe('analytics_aggregates')
         ->and(Tables::visitorDays())->toBe('analytics_visitor_days')
         ->and(Tables::presence())->toBe('analytics_presence')
-        ->and(Tables::all())->toHaveCount(5);
+        ->and(Tables::all())->toHaveCount(6);
 });
 
 it('falls back to the default prefix when configuration is nonsense', function (): void {

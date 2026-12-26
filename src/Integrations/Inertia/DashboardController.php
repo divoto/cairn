@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Divoto\Cairn\Integrations\Inertia;
 
+use Divoto\Cairn\Cairn;
+use Divoto\Cairn\Data\Annotation;
 use Divoto\Cairn\Enums\Metric;
 use Divoto\Cairn\Widgets\Filters;
 use Divoto\Cairn\Widgets\Widget;
@@ -28,6 +30,7 @@ final readonly class DashboardController
 {
     public function __construct(
         private WidgetRegistry $registry,
+        private Cairn $cairn,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -57,6 +60,10 @@ final readonly class DashboardController
                 'active' => $filters->active(),
             ],
             'ranges' => Filters::ranges(),
+            'annotations' => array_map(
+                static fn (Annotation $annotation): array => $annotation->toArray(),
+                $this->cairn->annotations($from, $to),
+            ),
             'widgets' => array_map(
                 fn (Widget $widget): array => [
                     'key' => $widget->key(),

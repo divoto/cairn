@@ -6,6 +6,7 @@ use Divoto\Cairn\Consent\GrantingConsentResolver;
 use Divoto\Cairn\Geo\NullGeoResolver;
 use Divoto\Cairn\Recorders\ClientMetrics;
 use Divoto\Cairn\Recorders\Conversions;
+use Divoto\Cairn\Recorders\OutboundLinks;
 use Divoto\Cairn\Recorders\PageViews;
 use Divoto\Cairn\Tenancy\NullTenantResolver;
 use Divoto\Cairn\Widgets\Shipped\ActivityFeed;
@@ -17,10 +18,12 @@ use Divoto\Cairn\Widgets\Shipped\Conversions as ConversionsWidget;
 use Divoto\Cairn\Widgets\Shipped\Countries;
 use Divoto\Cairn\Widgets\Shipped\Devices;
 use Divoto\Cairn\Widgets\Shipped\Events;
+use Divoto\Cairn\Widgets\Shipped\Goals;
 use Divoto\Cairn\Widgets\Shipped\LandingPages;
 use Divoto\Cairn\Widgets\Shipped\LiveVisitors;
 use Divoto\Cairn\Widgets\Shipped\Mediums;
 use Divoto\Cairn\Widgets\Shipped\OperatingSystems;
+use Divoto\Cairn\Widgets\Shipped\OutboundLinks as OutboundLinksWidget;
 use Divoto\Cairn\Widgets\Shipped\Overview;
 use Divoto\Cairn\Widgets\Shipped\Referrers;
 use Divoto\Cairn\Widgets\Shipped\SlowestRoutes;
@@ -375,10 +378,40 @@ return [
             'auto_inject' => false,
         ],
 
+        OutboundLinks::class => [
+            // Clicks on links to other sites, for the Outbound links panel.
+            // Needs the @cairn directive in your layout. Only the host is
+            // sent and stored, never the full URL, because a URL can carry a
+            // token or name a person. Off by default.
+            'enabled' => env('CAIRN_OUTBOUND_LINKS', false),
+        ],
+
         Conversions::class => [
             'enabled' => true,
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Goals
+    |--------------------------------------------------------------------------
+    |
+    | What you want visitors to do, by name. A goal is reached by viewing a
+    | route or by firing an event or conversion, and the Goals panel shows how
+    | often each was reached and how that compares with the number of sessions.
+    | The panel appears once there is a goal here.
+    |
+    |   'goals' => [
+    |       'Checkout finished' => ['route' => 'checkout.complete'],
+    |       'Signed up'         => ['event' => 'signed_up'],
+    |   ],
+    |
+    | A route is written as the Top routes panel shows it. Goals are read from
+    | figures Cairn already keeps, so a new goal has its history from the start.
+    |
+    */
+
+    'goals' => [],
 
     /*
     |--------------------------------------------------------------------------
@@ -425,6 +458,8 @@ return [
             Mediums::class,
             Events::class,
             ConversionsWidget::class,
+            Goals::class,
+            OutboundLinksWidget::class,
 
             // Full-width panels last: one placed mid-grid leaves a gap beside
             // whatever narrow panel precedes it.

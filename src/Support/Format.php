@@ -64,6 +64,19 @@ final class Format
     }
 
     /**
+     * The same bucket, short enough to sit under a chart.
+     *
+     * Drops the year from a day, which an axis of days does not need repeated
+     * seven times. The readout and the table keep the full date.
+     */
+    public static function tick(?CarbonImmutable $bucket, Period $interval): string
+    {
+        return $interval === Period::Day && $bucket instanceof CarbonImmutable
+            ? $bucket->format('M j')
+            : self::bucket($bucket, $interval);
+    }
+
+    /**
      * A whole count, abbreviated once it stops fitting.
      *
      * A dashboard column is narrow, and "1.2M" is read faster than

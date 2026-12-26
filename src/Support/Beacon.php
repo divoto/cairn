@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Divoto\Cairn\Support;
 
 use Divoto\Cairn\Recorders\ClientMetrics;
+use Divoto\Cairn\Recorders\OutboundLinks;
 use Illuminate\Contracts\Config\Repository as Config;
 
 /**
@@ -24,7 +25,15 @@ final class Beacon
     /**
      * The packaged, minified beacon.
      */
-    private const SCRIPT = __DIR__.'/../../resources/dist/cairn.min.js';
+    private const SCRIPT = 'cairn.min.js';
+
+    /**
+     * The part that reports outbound links, sent only when they are recorded.
+     *
+     * A file of its own so that a site which has not asked for it does not
+     * carry it on every page.
+     */
+    private const OUTBOUND = 'cairn-outbound.min.js';
 
     /**
      * The tag to place before `</body>`, or an empty string when the beacon is
@@ -76,6 +85,14 @@ final class Beacon
      */
     public static function enabled(): bool
     {
+        return self::measures() || self::recordsOutbound();
+    }
+
+    /**
+     * Whether page measurements are recorded.
+     */
+    public static function measures(): bool
+    {
         $config = app(Config::class);
 
         return $config->get('cairn.enabled') === true
@@ -83,16 +100,39 @@ final class Beacon
     }
 
     /**
-     * The minified beacon source.
+     * Whether links to other sites are recorded. Off unless switched on.
+     */
+    public static function recordsOutbound(): bool
+    {
+        $config = app(Config::class);
+
+        return $config->get('cairn.enabled') === true
+            && $config->get('cairn.recorders.'.OutboundLinks::class.'.enabled') === true;
+    }
+
+    /**
+     * The minified source of whichever parts are switched on.
      */
     private static function script(): string
     {
-        $published = public_path('vendor/cairn/cairn.min.js');
+        return implode('', array_map(self::read(...), [
+            ...(self::measures() ? [self::SCRIPT] : []),
+            ...(self::recordsOutbound() ? [self::OUTBOUND] : []),
+        ]));
+    }
 
-        if (is_file($published)) {
-            return trim((string) file_get_contents($published));
+    /**
+     * A script by file name: the published copy if there is one, or else the
+     * packaged one.
+     */
+    private static function read(string $file): string
+    {
+        foreach ([public_path('vendor/cairn/'.$file), __DIR__.'/../../resources/dist/'.$file] as $path) {
+            if (is_file($path)) {
+                return trim((string) file_get_contents($path));
+            }
         }
 
-        return is_file(self::SCRIPT) ? trim((string) file_get_contents(self::SCRIPT)) : '';
+        return '';
     }
 }

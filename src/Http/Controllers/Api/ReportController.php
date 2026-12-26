@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Divoto\Cairn\Http\Controllers\Api;
 
+use Carbon\CarbonImmutable;
 use Divoto\Cairn\Cairn;
 use Divoto\Cairn\Data\ReportRow;
 use Divoto\Cairn\Enums\Comparison;
@@ -51,7 +52,7 @@ final readonly class ReportController
      *
      * @var list<string>
      */
-    private const PARAMETERS = ['range', 'compare', 'interval', 'metrics', 'group_by', 'limit', 'timeseries'];
+    private const PARAMETERS = ['range', 'from', 'to', 'compare', 'interval', 'metrics', 'group_by', 'limit', 'timeseries'];
 
     public function __construct(
         private Cairn $cairn,
@@ -170,7 +171,37 @@ final readonly class ReportController
             }
         }
 
-        return $errors;
+        return $errors === [] ? $this->problemsWithWindow($request) : $errors;
+    }
+
+    /**
+     * Dates that are readable one at a time and make no window together.
+     *
+     * The dashboard's form forgives these, because a person sees the dates it
+     * settled on. A client would chart them without looking.
+     *
+     * @return list<array{status: string, title: string, detail: string, source: array{parameter: string}}>
+     */
+    private function problemsWithWindow(Request $request): array
+    {
+        $from = Filters::date($request->query('from'));
+        $to = Filters::date($request->query('to'));
+
+        if (! $from instanceof CarbonImmutable) {
+            return $to instanceof CarbonImmutable
+                ? [$this->error('to', '"to" needs a "from".')]
+                : [];
+        }
+
+        $to ??= $from;
+
+        return match (true) {
+            $request->query('range') !== null => [$this->error('range', 'Give either "range" or "from" and "to", not both.')],
+            $from->greaterThan($to) => [$this->error('from', '"from" must not be after "to".')],
+            $to->greaterThan(CarbonImmutable::now('UTC')) => [$this->error($request->query('to') === null ? 'from' : 'to', 'The window must not end in the future.')],
+            $from->diffInDays($to) >= Filters::MAX_DAYS => [$this->error('from', sprintf('The window must not be longer than %d days.', Filters::MAX_DAYS))],
+            default => [],
+        };
     }
 
     /**
@@ -182,6 +213,9 @@ final readonly class ReportController
             'range' => array_key_exists($value, Filters::ranges())
                 ? null
                 : $this->unrecognised($name, $value, array_keys(Filters::ranges())),
+            'from', 'to' => Filters::date($value) instanceof CarbonImmutable
+                ? null
+                : sprintf('"%s" must be a date written YYYY-MM-DD, not "%s".', $name, $value),
             'compare' => Comparison::tryFrom($value) instanceof Comparison
                 ? null
                 : $this->unrecognised($name, $value, array_column(Comparison::cases(), 'value')),

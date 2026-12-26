@@ -14,10 +14,12 @@ use Divoto\Cairn\Widgets\Shipped\Conversions;
 use Divoto\Cairn\Widgets\Shipped\Countries;
 use Divoto\Cairn\Widgets\Shipped\Devices;
 use Divoto\Cairn\Widgets\Shipped\Events;
+use Divoto\Cairn\Widgets\Shipped\Goals;
 use Divoto\Cairn\Widgets\Shipped\LandingPages;
 use Divoto\Cairn\Widgets\Shipped\LiveVisitors;
 use Divoto\Cairn\Widgets\Shipped\Mediums;
 use Divoto\Cairn\Widgets\Shipped\OperatingSystems;
+use Divoto\Cairn\Widgets\Shipped\OutboundLinks;
 use Divoto\Cairn\Widgets\Shipped\Overview;
 use Divoto\Cairn\Widgets\Shipped\Referrers;
 use Divoto\Cairn\Widgets\Shipped\SlowestRoutes;
@@ -75,6 +77,8 @@ final readonly class WidgetRegistry
         Mediums::class,
         Events::class,
         Conversions::class,
+        Goals::class,
+        OutboundLinks::class,
 
         // The two full-width panels close the page, narrow panels above them.
         // A wide panel in the middle of the grid leaves a gap beside the panel

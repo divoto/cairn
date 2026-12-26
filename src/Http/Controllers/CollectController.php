@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Divoto\Cairn\Http\Controllers;
 
 use Carbon\CarbonImmutable;
+use Divoto\Cairn\Contracts\Ingest;
+use Divoto\Cairn\Contracts\Storage;
+use Divoto\Cairn\Enums\EntryType;
 use Divoto\Cairn\Enums\ScreenClass;
 use Divoto\Cairn\Privacy\PrivacyGate;
-use Divoto\Cairn\Recorders\ClientMetrics;
 use Divoto\Cairn\Recording\EntryFactory;
+use Divoto\Cairn\Support\Beacon;
 use Divoto\Cairn\Support\Binary;
 use Divoto\Cairn\Support\Tables;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -66,6 +69,8 @@ final readonly class CollectController
         private DatabaseManager $database,
         private Cache $cache,
         private Config $config,
+        private Ingest $ingest,
+        private Storage $storage,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -85,7 +90,9 @@ final readonly class CollectController
             return;
         }
 
-        if ($this->config->get('cairn.recorders.'.ClientMetrics::class.'.enabled') === false) {
+        $outbound = $request->json('outbound') !== null;
+
+        if ($outbound ? ! Beacon::recordsOutbound() : ! Beacon::measures()) {
             return;
         }
 
@@ -94,6 +101,12 @@ final readonly class CollectController
         }
 
         if (! $this->gate->allows($request)) {
+            return;
+        }
+
+        if ($outbound) {
+            $this->collectOutbound($request);
+
             return;
         }
 
@@ -122,6 +135,80 @@ final readonly class CollectController
         }
 
         $this->apply($entryId, $payload);
+    }
+
+    /**
+     * Record a link followed to another site.
+     *
+     * Held to the same proof as a measurement: the visitor must have a
+     * pageview of the page they say they clicked on, recorded by the server
+     * within the hour.
+     */
+    private function collectOutbound(Request $request): void
+    {
+        $host = $this->outboundHost($request);
+        $url = $this->path($request->json('url'));
+
+        if ($host === null || $url === null) {
+            return;
+        }
+
+        $visitor = $this->entries->visitorFor($request);
+
+        if (! $this->withinRateLimit($visitor) || ! $this->hasViewed($visitor, $url)) {
+            return;
+        }
+
+        $this->ingest->record($this->entries->outbound($request, $host, $url));
+        $this->ingest->digest($this->storage);
+    }
+
+    /**
+     * The host a click led to, or null if what was sent is not one.
+     *
+     * A host name and nothing else. A whole URL can carry a token or name a
+     * person, so one sent here is refused rather than trimmed, and an IP
+     * address is refused because Cairn stores none of any kind.
+     */
+    private function outboundHost(Request $request): ?string
+    {
+        $host = $request->json('outbound');
+
+        if (! is_string($host) || strlen($host) > 190) {
+            return null;
+        }
+
+        $host = strtolower($host);
+
+        // Labels of letters, digits and hyphens, ending in one that is not
+        // a number — which is also what no IPv4 address does.
+        if (preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/', $host) !== 1) {
+            return null;
+        }
+
+        return $host === strtolower($request->getHost()) ? null : $host;
+    }
+
+    /**
+     * Whether the server recorded this visitor viewing a page recently.
+     *
+     * A page reached through a campaign link is stored with its UTM
+     * parameters and the browser reports the path alone, so the paths are what
+     * is compared. That is done here rather than in SQL because the set is one
+     * visitor's last hour, and engines disagree on how to escape a LIKE.
+     */
+    private function hasViewed(string $visitor, string $url): bool
+    {
+        $connection = $this->connection();
+
+        return $connection
+            ->table(Tables::entries())
+            ->where('visitor', Binary::bind($connection, $visitor))
+            ->where('type', EntryType::Pageview->value)
+            ->where('occurred_at', '>=', CarbonImmutable::now('UTC')->subMinutes(self::WINDOW_MINUTES)->toDateTimeString())
+            ->distinct()
+            ->pluck('url')
+            ->contains(static fn (mixed $viewed): bool => is_string($viewed) && explode('?', $viewed)[0] === $url);
     }
 
     /**
@@ -176,11 +263,9 @@ final readonly class CollectController
         }
         // @codeCoverageIgnoreEnd
 
-        $url = $data['url'] ?? null;
+        $url = $this->path($data['url'] ?? null);
 
-        // A path, not a URL. Anything with a scheme or a host is either a
-        // mistake or an attempt to record a page on another site.
-        if (! is_string($url) || $url === '' || ! str_starts_with($url, '/') || str_contains($url, '//')) {
+        if ($url === null) {
             return null;
         }
 
@@ -191,7 +276,7 @@ final readonly class CollectController
         }
 
         return [
-            'url' => mb_substr($url, 0, 512),
+            'url' => $url,
             'seconds' => $seconds,
             'scroll' => $this->integer($data['scroll'] ?? null, 0, 100) ?? 0,
             // The exact viewport width never reaches a column: it is bucketed
@@ -199,6 +284,21 @@ final readonly class CollectController
             'screen' => ScreenClass::fromWidth($this->integer($data['viewport'] ?? null, 0, 20000) ?? 0),
             ...$this->vitals($data),
         ];
+    }
+
+    /**
+     * Read the page a submission is about, or null if it is not one.
+     *
+     * A path, not a URL. Anything with a scheme or a host is either a mistake
+     * or an attempt to record a page on another site.
+     */
+    private function path(mixed $url): ?string
+    {
+        if (! is_string($url) || ! str_starts_with($url, '/') || str_contains($url, '//')) {
+            return null;
+        }
+
+        return mb_substr($url, 0, 512);
     }
 
     /**

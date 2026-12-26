@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Divoto\Cairn;
 
 use Divoto\Cairn\Cairn as CairnManager;
+use Divoto\Cairn\Commands\AnnotateCommand;
 use Divoto\Cairn\Commands\DoctorCommand;
 use Divoto\Cairn\Commands\ExportCommand;
 use Divoto\Cairn\Commands\ForgetCommand;
@@ -417,6 +418,7 @@ final class CairnServiceProvider extends ServiceProvider
             $this->publishMigrations();
 
             $this->commands([
+                AnnotateCommand::class,
                 DoctorCommand::class,
                 ExportCommand::class,
                 ForgetCommand::class,

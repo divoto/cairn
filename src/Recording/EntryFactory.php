@@ -97,6 +97,25 @@ final readonly class EntryFactory
     }
 
     /**
+     * Build an entry for a link followed to another site.
+     *
+     * Deliberately thin. The request in hand is the beacon's own POST rather
+     * than the page, so its referrer, route and campaign describe nothing
+     * worth keeping, and it must not extend a visit the way a pageview does.
+     */
+    public function outbound(Request $request, string $host, string $url): Entry
+    {
+        return new Entry(
+            occurredAt: CarbonImmutable::now('UTC'),
+            type: EntryType::Outbound,
+            visitor: $this->visitorFor($request),
+            name: $host,
+            url: $url,
+            tenantId: $this->tenants->resolve(),
+        );
+    }
+
+    /**
      * The visitor hash for a request.
      *
      * Exposed so presence and unique counting can key on the same value

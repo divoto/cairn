@@ -86,7 +86,7 @@ it('materialises a deliberately small set of dimensions', function (): void {
         static fn (Dimension $d): bool => $d->isMaterialised(),
     ));
 
-    expect($materialised)->toHaveCount(20)
+    expect($materialised)->toHaveCount(21)
         ->toContain(Dimension::Route)
         ->toContain(Dimension::Country)
         ->toContain(Dimension::EventName)

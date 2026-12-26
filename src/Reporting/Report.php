@@ -70,11 +70,15 @@ final class Report
     /** @var array<string, float> */
     private array $minimums = [];
 
+    /**
+     * @param  CarbonImmutable|null  $visitorsSince  The first day whose visitor counts retention still keeps, or null if it keeps them all.
+     */
     public function __construct(
         private readonly Storage $storage,
         private readonly UniqueCounter $uniques,
         private readonly Presence $presence,
         private readonly TenantResolver $tenants,
+        private readonly ?CarbonImmutable $visitorsSince = null,
     ) {
         $this->to = CarbonImmutable::now('UTC')->endOfDay();
         $this->from = $this->to->subDays(29)->startOfDay();
@@ -285,10 +289,13 @@ final class Report
         foreach ($buckets as $bucket) {
             $stop = Buckets::next($bucket, $this->interval)->subSecond();
 
-            $totals = $this->sumMetrics(new Collection($byBucket[$bucket->getTimestamp()] ?? []));
-            $totals = $this->withVisitors($totals, $counts, $key, $bucket, $stop);
-
-            $metrics = $this->derive($totals);
+            $metrics = $this->metricsFor(
+                new Collection($byBucket[$bucket->getTimestamp()] ?? []),
+                $counts,
+                $key,
+                $bucket,
+                $stop,
+            );
 
             if (! $this->countsVisitorsPerBucket()) {
                 unset($metrics[Metric::Visitors->value]);
@@ -454,12 +461,10 @@ final class Report
             $key = $this->visitorKeyFor();
             $counts = $this->fetchVisitors([$key], $from, $to);
 
-            $totals = $this->withVisitors($this->sumMetrics($measured), $counts, $key, $from, $to);
-
             return new Collection([
                 new ReportRow(
                     dimensions: [],
-                    metrics: $this->derive($totals),
+                    metrics: $this->metricsFor($measured, $counts, $key, $from, $to),
                     approximate: $this->isApproximate($from, $to),
                 ),
             ]);
@@ -485,22 +490,17 @@ final class Report
 
         /** @var Collection<int, ReportRow> */
         return $groups
-            ->map(function (Collection $group, string $value) use ($dimension, $from, $to, $counts): ReportRow {
-                $totals = $this->sumMetrics($group);
-                $totals = $this->withVisitors(
-                    $totals,
+            ->map(fn (Collection $group, string $value): ReportRow => new ReportRow(
+                dimensions: [$dimension->value => $value],
+                metrics: $this->metricsFor(
+                    $group,
                     $counts,
                     $this->visitorKeyFor($dimension, $value),
                     $from,
                     $to,
-                );
-
-                return new ReportRow(
-                    dimensions: [$dimension->value => $value],
-                    metrics: $this->derive($totals),
-                    approximate: $this->isApproximate($from, $to),
-                );
-            })
+                ),
+                approximate: $this->isApproximate($from, $to),
+            ))
             ->values();
     }
 
@@ -655,6 +655,82 @@ final class Report
                 bucket: $row->bucket,
             );
         });
+    }
+
+    /**
+     * Every requested metric for one row of the report.
+     *
+     * @param  Collection<int, ReportRow>  $rows
+     * @param  array<string, array<string, int>>  $counts
+     * @return array<string, float>
+     */
+    private function metricsFor(
+        Collection $rows,
+        array $counts,
+        ?string $key,
+        CarbonImmutable $from,
+        CarbonImmutable $to,
+    ): array {
+        $metrics = $this->derive(
+            $this->withVisitors($this->sumMetrics($rows), $counts, $key, $from, $to),
+        );
+
+        if ($key !== null && $this->visitorsPruned($rows, $counts[$key] ?? [], $from, $to)) {
+            unset($metrics[Metric::Visitors->value]);
+        }
+
+        return $metrics;
+    }
+
+    /**
+     * Whether some of the visitors behind these rows have been pruned.
+     *
+     * Aggregates outlive the visitor counts: the counts are visitor-level data
+     * and go with the raw entries, while a pageview total is kept for good. A
+     * window reaching past that boundary has pageviews on days whose visitors
+     * nobody can count any more, and summing what is left would report a
+     * quarter's visitors as its last month's, or an old day's as zero. The
+     * figure is withheld instead, which renders as an em dash.
+     *
+     * Read off the data rather than off the date alone. A day before the
+     * boundary that prune has not reached yet still has its count, and a day
+     * with no traffic had no visitors to lose.
+     *
+     * @param  Collection<int, ReportRow>  $rows
+     * @param  array<string, int>  $counts  Day => visitors, for this row's key.
+     */
+    private function visitorsPruned(
+        Collection $rows,
+        array $counts,
+        CarbonImmutable $from,
+        CarbonImmutable $to,
+    ): bool {
+        if (! $this->visitorsSince instanceof CarbonImmutable || $from->greaterThanOrEqualTo($this->visitorsSince)) {
+            return false;
+        }
+
+        $boundary = $this->visitorsSince->subSecond();
+
+        foreach ($rows as $row) {
+            if (! $row->bucket instanceof CarbonImmutable
+                || ($row->metric(Metric::Pageviews) ?? 0.0) <= 0.0
+                || $row->bucket->greaterThan($boundary)) {
+                continue;
+            }
+
+            $end = Buckets::next($row->bucket, $this->interval)->subSecond()->min($to)->min($boundary);
+            $found = 0;
+
+            foreach (Buckets::between($row->bucket->max($from), $end, Period::Day) as $day) {
+                $found += $counts[$day->format('Y-m-d')] ?? 0;
+            }
+
+            if ($found === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -878,6 +954,11 @@ final class Report
 
             $needed[$ratio['numerator']->value] = $ratio['numerator'];
             $needed[$ratio['denominator']->value] = $ratio['denominator'];
+        }
+
+        // What tells a day whose visitors were pruned from one that had none.
+        if ($needed !== [] && in_array(Metric::Visitors, $this->metrics, true)) {
+            $needed[Metric::Pageviews->value] = Metric::Pageviews;
         }
 
         return array_values($needed);

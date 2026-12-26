@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Divoto\Cairn\Widgets\Shipped;
 
+use Divoto\Cairn\Data\Annotation;
 use Divoto\Cairn\Data\ReportRow;
 use Divoto\Cairn\Enums\Metric;
 use Divoto\Cairn\Reporting\Report;
@@ -78,6 +79,16 @@ final class Overview extends Widget
 
             return new Collection;
         }
+    }
+
+    /**
+     * The annotations that fall inside the charted window.
+     *
+     * @return list<Annotation>
+     */
+    public function annotations(Filters $filters): array
+    {
+        return $this->cairn->annotations(...$filters->window());
     }
 
     /**

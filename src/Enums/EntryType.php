@@ -33,6 +33,14 @@ enum EntryType: string
     case NotFound = 'not_found';
 
     /**
+     * A link to another site was followed, as the optional beacon reported it.
+     *
+     * Its name is the host it led to and nothing more. Kept apart from events
+     * so that hosts do not appear among the names an application chose.
+     */
+    case Outbound = 'outbound';
+
+    /**
      * Whether entries of this type may carry a monetary value.
      */
     public function supportsValue(): bool
@@ -45,10 +53,11 @@ enum EntryType: string
      *
      * A pageview is identified by its route and URL, and a request that
      * matched nothing by its URL; an event or conversion is meaningless
-     * without a name to group it by.
+     * without a name to group it by, and an outbound click without the host
+     * it led to.
      */
     public function requiresName(): bool
     {
-        return $this === self::Event || $this === self::Conversion;
+        return in_array($this, [self::Event, self::Conversion, self::Outbound], true);
     }
 }

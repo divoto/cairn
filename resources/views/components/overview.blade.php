@@ -1,6 +1,8 @@
 @php
     use Divoto\Cairn\Enums\Metric;
     use Divoto\Cairn\Enums\Period;
+    use Divoto\Cairn\Support\Buckets;
+    use Divoto\Cairn\Support\Chart;
     use Divoto\Cairn\Support\Format;
 
     $row = $widget->rows($filters)->first();
@@ -13,12 +15,16 @@
     // em dash the reader has to interpret.
     $hourly = $interval === Period::Hour;
 
-    // Chart geometry. Computed here rather than in JavaScript so the chart is
-    // in the HTML — readable with scripting disabled, and printable.
-    $width = 900;
-    $height = 200;
-    $peak = max(1.0, $points->max(fn ($p) => $p->metric(Metric::Pageviews) ?? 0.0) ?: 1.0);
-    $count = max(1, $points->count() - 1);
+    // Buckets that have not happened yet hold no measurement. Drawn, they
+    // would take the line down to zero at the next hour and read as traffic
+    // stopping. The axis still covers them, so the day keeps its full width.
+    $slots = $points->count();
+    $now = Carbon\CarbonImmutable::now('UTC');
+    $drawn = $points->values()->filter(
+        fn ($p) => $p->bucket === null
+            || $p->bucket->lessThanOrEqualTo($now)
+            || ($p->metric(Metric::Pageviews) ?? 0.0) > 0.0
+    )->values();
 @endphp
 
 <div class="stats">
@@ -30,7 +36,7 @@
         <div>
             <p class="stat-label">
                 {{ $metric->label() }}
-                @if ($metric === Metric::Visitors && $row?->approximate)
+                @if ($metric === Metric::Visitors && $row?->approximate && $value !== null)
                     <abbr class="approx"
                           title="Summed daily counts. Cairn's salt rotates every 24 hours, so a visitor returning on another day is counted again — there is no cross-day identity to deduplicate against.">~</abbr>
                 @endif
@@ -51,61 +57,174 @@
     @endforeach
 </div>
 
-@if ($points->isNotEmpty())
+{{-- A total that spans days whose visitors were pruned is withheld rather
+     than under-reported, and an em dash on its own does not say why. --}}
+@if (! $filters->isFiltered() && $row !== null && $row->metric(Metric::Visitors) === null && ($row->metric(Metric::Pageviews) ?? 0) > 0)
+    <p class="panel-note withheld">
+        Visitors are blank because this period reaches further back than daily visitor
+        counts are kept ({{ config('cairn.retention.entries') }} days). Pageviews and sessions are complete.
+    </p>
+@endif
+
+@if ($drawn->isNotEmpty())
     @php
-        $coords = $points->values()->map(function ($point, $index) use ($count, $peak, $width, $height) {
-            $x = $count === 0 ? 0 : ($index / $count) * $width;
-            $y = $height - (($point->metric(Metric::Pageviews) ?? 0.0) / $peak) * ($height - 12);
+        $pageviews = $drawn->map(fn ($p) => $p->metric(Metric::Pageviews) ?? 0.0)->all();
+        $visitors = $drawn->map(fn ($p) => $p->metric(Metric::Visitors))->all();
+        $showVisitors = array_filter($visitors, fn ($v) => $v !== null) !== [];
 
-            return round($x, 2).','.round($y, 2);
-        })->all();
+        $axis = Chart::axis(max([...$pageviews, ...array_map(fn ($v) => $v ?? 0.0, $visitors)]));
+        $viewRuns = Chart::runs($pageviews, $slots, $axis['max']);
+        $visitorRuns = $showVisitors ? Chart::runs($visitors, $slots, $axis['max']) : [];
 
-        $line = implode(' ', $coords);
-        $area = '0,'.$height.' '.$line.' '.$width.','.$height;
+        // The high point is the one figure worth a permanent label. A tie
+        // goes to the first, and a flat zero has no peak.
+        $peakAt = array_search(max($pageviews), $pageviews, true);
+        $peakAt = max($pageviews) > 0 && count($pageviews) > 1 ? $peakAt : null;
 
-        // One hover column per point, so the readout is reachable anywhere in
-        // the band above a value rather than only on the line itself.
-        $band = $width / max(1, $points->count());
+        // The line ends at the bucket still being filled, if the window
+        // includes one.
+        $last = $drawn->last();
+        $live = $last?->bucket !== null && Buckets::align($now, $interval)->equalTo($last->bucket);
+
+        // Annotations land on the bucket they happened in.
+        $marks = [];
+
+        foreach ($widget->annotations($filters) as $annotation) {
+            foreach ($points->values() as $index => $point) {
+                if ($point->bucket?->equalTo(Buckets::align($annotation->at, $interval))) {
+                    $marks[$index][] = $annotation;
+                }
+            }
+        }
+
+        // A day or a month on the chart opens as that day or that month.
+        $open = function ($bucket) use ($interval, $hourly, $filters, $path) {
+            if ($hourly || $bucket === null) {
+                return null;
+            }
+
+            return url($path).'?'.http_build_query($filters->toQuery([
+                'from' => $bucket->format('Y-m-d'),
+                'to' => Buckets::next($bucket, $interval)->subSecond()->format('Y-m-d'),
+            ]));
+        };
+
+        $band = 100 / max(1, $slots - 1);
     @endphp
 
-    <svg class="chart" viewBox="0 0 {{ $width }} {{ $height + 18 }}" role="img"
-         aria-label="Pageviews over {{ strtolower($filters->rangeLabel()) }}. The figures are in the table below.">
-        <line class="chart-grid" x1="0" y1="{{ $height }}" x2="{{ $width }}" y2="{{ $height }}" />
-        <polygon class="chart-area" points="{{ $area }}" />
-        <polyline class="chart-line" points="{{ $line }}" />
+    @if ($showVisitors)
+        <ul class="legend">
+            <li><i class="key key-views"></i> Pageviews</li>
+            <li><i class="key key-visitors"></i> Visitors</li>
+        </ul>
+    @endif
 
-        {{-- Hover readouts. Native <title> rather than scripted tooltips, so
-             the values survive with JavaScript disabled and are announced by a
-             screen reader. The table below remains the accessible path. --}}
-        @foreach ($points as $index => $point)
-            @php
-                $pageviews = $point->metric(Metric::Pageviews);
-                $visitors = $point->metric(Metric::Visitors);
+    <div class="chart">
+        <div class="chart-y" aria-hidden="true">
+            @foreach ($axis['ticks'] as $tick)
+                <span style="top: {{ Chart::y($tick, $axis['max']) }}%">{{ Format::count($tick) }}</span>
+            @endforeach
+        </div>
 
-                $x = $count === 0 ? 0 : ($index / $count) * $width;
-                $y = $height - (($pageviews ?? 0.0) / $peak) * ($height - 12);
+        <div class="chart-plot">
+            {{-- Stretched to the panel, so only shapes live in here. Text and
+                 dots would stretch with it, and are placed over it instead. --}}
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+                 aria-label="Pageviews over {{ strtolower($filters->rangeLabel()) }}. The figures are in the table below.">
+                <defs>
+                    <linearGradient id="cairn-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop class="fill-top" offset="0" />
+                        <stop class="fill-bottom" offset="1" />
+                    </linearGradient>
+                </defs>
 
-                $readout = Format::bucket($point->bucket, $interval)
-                    .' · '.Format::metric(Metric::Pageviews, $pageviews).' pageviews'
-                    .($visitors === null ? '' : ' · '.Format::metric(Metric::Visitors, $visitors).' visitors');
-            @endphp
+                @foreach ($axis['ticks'] as $tick)
+                    <line class="chart-grid" x1="0" x2="100"
+                          y1="{{ Chart::y($tick, $axis['max']) }}" y2="{{ Chart::y($tick, $axis['max']) }}" />
+                @endforeach
 
-            <g class="chart-point">
-                <title>{{ $readout }}</title>
-                <rect class="chart-hit"
-                      x="{{ round(max(0, $x - $band / 2), 2) }}" y="0"
-                      width="{{ round($band, 2) }}" height="{{ $height }}" />
-                <circle class="chart-dot" cx="{{ round($x, 2) }}" cy="{{ round($y, 2) }}" r="3.5" />
-            </g>
-        @endforeach
+                <g class="chart-draw">
+                    @foreach ($viewRuns as $run)
+                        <path class="chart-area" d="{{ Chart::area($run) }}" />
+                    @endforeach
+                    @foreach ($visitorRuns as $run)
+                        <path class="chart-line line-visitors" d="{{ Chart::path($run) }}" />
+                    @endforeach
+                    @foreach ($viewRuns as $run)
+                        <path class="chart-line line-views" d="{{ Chart::path($run) }}" />
+                    @endforeach
+                </g>
+            </svg>
 
-        <text class="chart-label" x="0" y="{{ $height + 14 }}">
-            {{ Format::bucket($points->first()?->bucket, $interval) }}
-        </text>
-        <text class="chart-label" x="{{ $width }}" y="{{ $height + 14 }}" text-anchor="end">
-            {{ Format::bucket($points->last()?->bucket, $interval) }}
-        </text>
-    </svg>
+            @foreach ($marks as $index => $annotations)
+                <span class="chart-mark" aria-hidden="true" style="left: {{ Chart::x($index, $slots) }}%"></span>
+            @endforeach
+
+            @if ($peakAt !== null)
+                <span class="chart-peak {{ Chart::x($peakAt, $slots) > 97 ? 'at-end' : (Chart::x($peakAt, $slots) < 3 ? 'at-start' : '') }}" aria-hidden="true"
+                      style="left: {{ Chart::x($peakAt, $slots) }}%; top: {{ Chart::y($pageviews[$peakAt], $axis['max']) }}%">
+                    <b>{{ Format::count($pageviews[$peakAt]) }}</b>
+                </span>
+            @endif
+
+            @if ($live)
+                <span class="chart-now" aria-hidden="true"
+                      style="left: {{ Chart::x(count($pageviews) - 1, $slots) }}%; top: {{ Chart::y($pageviews[count($pageviews) - 1], $axis['max']) }}%"></span>
+            @endif
+
+            {{-- One column per point, so the readout is reachable anywhere
+                 above or below a value. It is drawn with CSS alone, and hidden
+                 from assistive technology and the tab order because the table
+                 below holds the same figures and the same links. --}}
+            <div class="chart-points" aria-hidden="true">
+                @foreach ($drawn as $index => $point)
+                    @php
+                        $x = Chart::x($index, $slots);
+                        $href = $open($point->bucket);
+                        $side = $x > 75 ? 'tip-left' : ($x < 25 ? 'tip-right' : '');
+                    @endphp
+                    <{{ $href ? 'a' : 'span' }} class="chart-hit {{ $side }}"
+                        @if ($href) href="{{ $href }}" tabindex="-1" @endif
+                        style="left: {{ round($x - $band / 2, 3) }}%; width: {{ round($band, 3) }}%">
+                        <i class="chart-dot dot-views" style="top: {{ Chart::y($pageviews[$index], $axis['max']) }}%"></i>
+                        @if ($visitors[$index] !== null)
+                            <i class="chart-dot dot-visitors" style="top: {{ Chart::y($visitors[$index], $axis['max']) }}%"></i>
+                        @endif
+                        <span class="chart-tip">
+                            <span class="tip-when">{{ Format::bucket($point->bucket, $interval) }}</span>
+                            <span class="tip-row"><i class="key key-views"></i><b>{{ number_format($pageviews[$index]) }}</b> pageviews</span>
+                            @if ($visitors[$index] !== null)
+                                <span class="tip-row"><i class="key key-visitors"></i><b>{{ number_format($visitors[$index]) }}</b> visitors</span>
+                            @endif
+                            @foreach ($marks[$index] ?? [] as $annotation)
+                                <span class="tip-note">{{ $annotation->label }}</span>
+                            @endforeach
+                        </span>
+                    </{{ $href ? 'a' : 'span' }}>
+                @endforeach
+            </div>
+        </div>
+
+        <div class="chart-x" aria-hidden="true">
+            @foreach (Chart::labels($slots) as $index)
+                <span class="{{ $index === 0 ? 'at-start' : ($index === $slots - 1 ? 'at-end' : '') }}"
+                      style="left: {{ Chart::x($index, $slots) }}%">{{ Format::tick($points->values()[$index]->bucket, $interval) }}</span>
+            @endforeach
+        </div>
+    </div>
+
+    @if ($marks !== [])
+        <ul class="annotations" aria-label="Annotations">
+            @foreach ($marks as $annotations)
+                @foreach ($annotations as $annotation)
+                    <li>
+                        <time datetime="{{ $annotation->at->toIso8601String() }}">{{ $annotation->at->format($hourly ? 'H:i' : 'M j, H:i') }}</time>
+                        {{ $annotation->label }}
+                    </li>
+                @endforeach
+            @endforeach
+        </ul>
+    @endif
 
     {{-- Every chart has a table. A line drawn as an image is unreadable to a
          screen reader and unusable to anyone who needs the actual figures. --}}
@@ -129,9 +248,15 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach ($points as $point)
+                @foreach ($drawn as $point)
                     <tr>
-                        <th scope="row">{{ Format::bucket($point->bucket, $interval) }}</th>
+                        <th scope="row">
+                            @if ($href = $open($point->bucket))
+                                <a href="{{ $href }}">{{ Format::bucket($point->bucket, $interval) }}</a>
+                            @else
+                                {{ Format::bucket($point->bucket, $interval) }}
+                            @endif
+                        </th>
                         <td class="num">{{ Format::metric(Metric::Pageviews, $point->metric(Metric::Pageviews)) }}</td>
                         <td class="num">{{ Format::metric(Metric::Visitors, $point->metric(Metric::Visitors)) }}</td>
                     </tr>

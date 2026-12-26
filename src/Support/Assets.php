@@ -7,7 +7,7 @@ namespace Divoto\Cairn\Support;
 /**
  * Reads the dashboard's stylesheet.
  *
- * Inlined into the page rather than served as a file. It is around 8KB, which
+ * Inlined into the page rather than served as a file. It is around 18KB, which
  * is smaller than the request that would fetch it, and inlining means the
  * dashboard works before `vendor:publish` has been run and cannot break when a
  * deployment forgets to republish after an upgrade.
