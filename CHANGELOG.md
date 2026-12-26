@@ -14,6 +14,8 @@ release.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
 Any dates you like, a new chart, and three things to put beside the numbers:
 annotations, goals and outbound links.
 
@@ -779,6 +781,8 @@ First public release.
   matrix covering SQLite, MySQL 8, MariaDB 11 and PostgreSQL 16.
 
 [Unreleased]: https://github.com/divoto/cairn/commits/main
+
+[1.4.0]: https://github.com/divoto/cairn/releases/tag/v1.4.0
 
 [1.3.0]: https://github.com/divoto/cairn/releases/tag/v1.3.0
 
