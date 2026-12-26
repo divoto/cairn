@@ -38,7 +38,7 @@ final class Chart
             }
         }
 
-        $step = max(1.0, (float) $step);
+        $step = max(1.0, $step);
         $count = (int) ceil($peak / $step);
 
         return [
