@@ -50,11 +50,13 @@ do that job better.
 
 The dashboard is server-rendered Blade. It reads entirely without JavaScript —
 filters are links, the chart is inline SVG computed on the server, and every
-chart has a table underneath it. Dark mode follows your system.
+chart has a table underneath it. Pick a named range or any dates you like, or
+click a day on the chart to open that day hour by hour. Dark mode follows your system.
 
 ![The dashboard in dark mode](https://raw.githubusercontent.com/divoto/cairn/main/art/dashboard-dark.png)
 
-Twenty widgets ship by default, and three more — Languages, Screen sizes and
+Twenty widgets ship by default. Goals and Outbound links join them once you
+configure one or switch the other on, and three more — Languages, Screen sizes and
 Exit pages — are one line of config away. Each one is a class: reorder them,
 remove them, or add your own by subclassing `Widget` — or `DimensionWidget`,
 for a ranked table of a single dimension.
@@ -80,7 +82,7 @@ database-backed driver of equal correctness, tested against the same suite.
 Cairn runs on shared hosting with MySQL and nothing else.
 
 **There is no build step.** No npm, no Vite, no Node. The dashboard's CSS is
-~8KB, hand-written, and inlined.
+~18KB, hand-written, and inlined.
 
 ## Driver matrix
 
@@ -102,6 +104,27 @@ use Divoto\Cairn\Facades\Cairn;
 Cairn::event('signed_up', ['plan' => 'pro']);
 Cairn::conversion('purchase', 49.99);
 Cairn::ignore('admin/*');           // for the rest of this request
+```
+
+Mark a deploy, a campaign or an outage on the chart, so a change in traffic
+sits next to its cause:
+
+```php
+Cairn::annotate('Deployed v3');
+```
+
+```bash
+php artisan cairn:annotate "Deployed v3"    # the last line of a deploy script
+```
+
+Name what you want visitors to do, and the Goals panel counts it:
+
+```php
+// config/cairn.php
+'goals' => [
+    'Checkout finished' => ['route' => 'checkout.complete'],
+    'Signed up'         => ['event' => 'signed_up'],
+],
 ```
 
 On a model:
@@ -153,6 +176,7 @@ Cairn will not silently fall back to scanning raw entries.
 | `cairn:work` | Drain the Redis ingest queue (redis driver only). |
 | `cairn:partition` | Convert raw tables to monthly partitions (MySQL/MariaDB). |
 | `cairn:doctor` | Report what this installation stores and exposes. |
+| `cairn:annotate` | Mark a moment on the overview chart, or list and delete marks. |
 | `cairn:geoip` | Download the MaxMind GeoLite2 database for country reporting. |
 | `cairn:forget` | Erase a visitor or user, and rebuild affected rollups. |
 | `cairn:export` | Export everything held about a subject, as JSON. |

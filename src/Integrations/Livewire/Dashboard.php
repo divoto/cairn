@@ -47,12 +47,19 @@ final class Dashboard extends Component
      * True when dropped into a host application's own layout, which is the
      * default and the case where the component has to bring its own styles.
      * Cairn's own page sets it false — the packaged layout inlines the same
-     * stylesheet, and a second copy would be 8KB of duplicate CSS.
+     * stylesheet, and a second copy would be 18KB of duplicate CSS.
      */
     public bool $embedded = true;
 
     #[Url(as: 'range', keep: true)]
     public string $range = Filters::DEFAULT_RANGE;
+
+    /** The first day of a window given as dates, which replaces `range`. */
+    #[Url(as: 'from', except: '')]
+    public string $from = '';
+
+    #[Url(as: 'to', except: '')]
+    public string $to = '';
 
     #[Url(as: 'compare', keep: true)]
     public string $compare = 'previous_period';
@@ -130,13 +137,17 @@ final class Dashboard extends Component
      */
     private function filters(): Filters
     {
+        $dates = Filters::forDates($this->from, $this->to);
+
         return new Filters(
-            range: $this->range,
+            range: $dates === null ? $this->range : Filters::CUSTOM_RANGE,
             comparison: Comparison::tryFrom($this->compare)
                 ?? Comparison::PreviousPeriod,
             route: $this->route === '' ? null : $this->route,
             country: $this->country === '' ? null : $this->country,
             channel: $this->channel === '' ? null : $this->channel,
+            from: $dates[0] ?? null,
+            to: $dates[1] ?? null,
         );
     }
 

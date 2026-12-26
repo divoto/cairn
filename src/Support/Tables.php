@@ -28,6 +28,7 @@ final class Tables
         'aggregates',
         'visitor_days',
         'presence',
+        'annotations',
     ];
 
     /**
@@ -91,6 +92,11 @@ final class Tables
     public static function presence(): string
     {
         return self::name('presence');
+    }
+
+    public static function annotations(): string
+    {
+        return self::name('annotations');
     }
 
     /**

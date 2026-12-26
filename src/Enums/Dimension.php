@@ -94,6 +94,14 @@ enum Dimension: string
     case ErrorPage = 'error_page';
 
     /**
+     * The host an outbound link led to.
+     *
+     * Read from the `name` of outbound entries alone, and bounded per bucket
+     * like ErrorPage, because the value arrives from a browser.
+     */
+    case OutboundHost = 'outbound_host';
+
+    /**
      * The column on `cairn_entries` this dimension reads from.
      *
      * Subject and ErrorPage are the exceptions: each is measured from more
@@ -102,6 +110,10 @@ enum Dimension: string
      */
     public function column(): string
     {
+        if ($this === self::OutboundHost) {
+            return 'name';
+        }
+
         return $this->value;
     }
 
@@ -161,7 +173,8 @@ enum Dimension: string
             self::Subject,
             self::EventName,
             self::Status,
-            self::ErrorPage => true,
+            self::ErrorPage,
+            self::OutboundHost => true,
             default => false,
         };
     }
@@ -287,6 +300,7 @@ enum Dimension: string
             self::EventName => 'Event',
             self::Status => 'Status',
             self::ErrorPage => 'Broken page',
+            self::OutboundHost => 'Site',
         };
     }
 }

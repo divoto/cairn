@@ -14,8 +14,8 @@
     $query = fn (array $overrides = []) => url($path).'?'.http_build_query($filters->toQuery($overrides));
 @endphp
 
-{{-- Filters live entirely in the URL, so this whole bar is links. It works
-     with JavaScript disabled and every state is bookmarkable. --}}
+{{-- Filters live entirely in the URL: links, and one GET form for a window of
+     dates. It works with JavaScript disabled and every state is bookmarkable. --}}
 <nav class="filters" aria-label="Filters">
     <div class="ranges" role="group" aria-label="Date range">
         @foreach (Divoto\Cairn\Widgets\Filters::ranges() as $value => $label)
@@ -23,6 +23,39 @@
                @if ($filters->range === $value) aria-current="true" @endif>{{ $label }}</a>
         @endforeach
     </div>
+
+    @php
+        [$from, $to] = $filters->window();
+        $earlier = $filters->shifted(-1);
+        $later = $filters->shifted(1);
+    @endphp
+
+    <form class="dates @if ($filters->isCustom()) is-active @endif" method="get" action="{{ url($path) }}" aria-label="Choose dates">
+        <a class="step" href="{{ $query($earlier) }}" aria-label="Previous period">‹</a>
+
+        <label><span>From</span>
+            <input type="date" name="from" value="{{ $from->format('Y-m-d') }}" max="{{ now('UTC')->format('Y-m-d') }}" required>
+        </label>
+        <span class="dash" aria-hidden="true">–</span>
+        <label><span>To</span>
+            <input type="date" name="to" value="{{ $to->format('Y-m-d') }}" max="{{ now('UTC')->format('Y-m-d') }}">
+        </label>
+
+        {{-- What else the page is showing survives a change of dates. --}}
+        @foreach ($filters->toQuery(['range' => null, 'from' => null, 'to' => null]) as $name => $value)
+            @if (! in_array($name, ['range', 'from', 'to'], true))
+                <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+            @endif
+        @endforeach
+
+        <button type="submit">Show</button>
+
+        @if ($later !== null)
+            <a class="step" href="{{ $query($later) }}" aria-label="Next period">›</a>
+        @else
+            <span class="step" aria-hidden="true">›</span>
+        @endif
+    </form>
 
     @if ($filters->isFiltered())
         <div class="chips">
@@ -54,7 +87,7 @@
             </p>
         </div>
 
-        <x-cairn::overview :widget="$overview" :filters="$filters" :series="$series" />
+        <x-cairn::overview :widget="$overview" :filters="$filters" :series="$series" :path="$path" />
     </section>
 @endif
 

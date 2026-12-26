@@ -455,8 +455,9 @@ it('gives every chart point a hover readout that needs no JavaScript', function 
 
     $html = asString(cairnTest()->get('/cairn?range=today')->assertOk()->getContent());
 
-    expect($html)->toContain('<title>09:00 · 5 pageviews</title>')
-        ->and($html)->toContain('class="chart-hit"');
+    preg_match('/<span class="chart-hit(?:(?!chart-hit).)*?09:00.*?<\/b> pageviews/s', $html, $readout);
+
+    expect(strip_tags($readout[0] ?? ''))->toContain('5');
 });
 
 it('caps a filter value read from the URL', function (): void {

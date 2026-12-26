@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Divoto\Cairn\Facades;
 
+use Carbon\CarbonInterface;
 use Divoto\Cairn\Cairn as CairnManager;
+use Divoto\Cairn\Data\Annotation;
 use Divoto\Cairn\Data\Entry;
 use Divoto\Cairn\Enums\DeclineReason;
 use Divoto\Cairn\Identity\SessionResolver;
@@ -35,6 +37,8 @@ use Symfony\Component\HttpFoundation\Cookie;
  * @method static Cookie optIn()
  * @method static bool hasOptedOut(?Request $request = null)
  * @method static Report report()
+ * @method static void annotate(string $label, ?CarbonInterface $at = null)
+ * @method static list<Annotation> annotations(CarbonInterface $from, CarbonInterface $to)
  * @method static SessionResolver sessions()
  *
  * @see CairnManager

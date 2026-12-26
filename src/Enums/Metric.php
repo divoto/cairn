@@ -102,6 +102,9 @@ enum Metric: string
      */
     case Errors = 'errors';
 
+    /** Links to another site that were followed, from the optional beacon. */
+    case OutboundClicks = 'outbound_clicks';
+
     /**
      * Unique visitors.
      *
@@ -225,7 +228,7 @@ enum Metric: string
         }
 
         return match ($this) {
-            self::Sessions, self::Bounces, self::SessionSeconds, self::Visitors => false,
+            self::Sessions, self::Bounces, self::SessionSeconds, self::Visitors, self::OutboundClicks => false,
             default => $this->isStored(),
         };
     }
@@ -260,6 +263,12 @@ enum Metric: string
         // thing counted about them is how many there were.
         if ($dimension === Dimension::ErrorPage) {
             return $this === self::Errors;
+        }
+
+        // The same the other way round: a click is counted by the host it led
+        // to, and that rollup counts nothing else.
+        if ($dimension === Dimension::OutboundHost) {
+            return $this === self::OutboundClicks;
         }
 
         // Subject is measured from entries, but only for the four quantities
@@ -359,6 +368,7 @@ enum Metric: string
             self::ResponseMilliseconds => 'Total response time',
             self::ResponseSamples => 'Response-time samples',
             self::Errors => 'Errors',
+            self::OutboundClicks => 'Clicks',
             self::Visitors => 'Visitors',
             self::BounceRate => 'Bounce rate',
             self::AvgSessionDuration => 'Avg. session duration',

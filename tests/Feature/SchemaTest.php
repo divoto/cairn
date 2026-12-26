@@ -16,7 +16,7 @@ uses(RefreshDatabase::class);
 // test where config is available.
 it('creates every Cairn table', function (string $table): void {
     expect(Schema::connection(Tables::connection())->hasTable(Tables::name($table)))->toBeTrue();
-})->with(['entries', 'sessions', 'aggregates', 'visitor_days', 'presence']);
+})->with(['entries', 'sessions', 'aggregates', 'visitor_days', 'presence', 'annotations']);
 
 /*
 |--------------------------------------------------------------------------
@@ -151,7 +151,7 @@ it('never allows a null tenant on any table', function (string $table): void {
         "{$table}.tenant_id must be NOT NULL: it sits inside a unique key, ".
         'and every supported engine treats NULLs there as distinct.'
     );
-})->with(['entries', 'sessions', 'aggregates', 'visitor_days', 'presence']);
+})->with(['entries', 'sessions', 'aggregates', 'visitor_days', 'presence', 'annotations']);
 
 it('rejects a duplicate aggregate row for an untenanted installation', function (): void {
     $connection = Schema::connection(Tables::connection())->getConnection();

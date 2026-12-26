@@ -12,6 +12,63 @@ will not break within a major version. Anything under `Divoto\Cairn\Support`,
 the storage schema and the Blade markup are internal and may change in a minor
 release.
 
+## [Unreleased]
+
+Any dates you like, a new chart, and three things to put beside the numbers:
+annotations, goals and outbound links.
+
+### Added
+
+- **Pick a day or a range of days.** The filter bar has two date fields beside
+  the named ranges, and arrows that step back and forward by the length of the
+  window on screen. A single day is charted hour by hour and anything longer by
+  day, up to 366 days. It is a plain form, so it works without JavaScript and
+  every window is a URL: `?from=2026-12-01&to=2026-12-14`. The JSON API takes
+  the same `from` and `to`, and refuses a window it would have to adjust.
+
+- **Annotations.** `Cairn::annotate('Deployed v3')` and
+  `php artisan cairn:annotate "Deployed v3"` mark a moment on the overview
+  chart. The command also takes `--at`, `--list` and `--delete`. The Inertia
+  props carry them as `annotations`.
+
+- **Goals.** Name a route to be reached or an event to be fired under `goals`
+  in the config, and a Goals panel shows how often each was reached and its
+  conversion rate. The rate is measured against sessions, as Cairn's conversion
+  rate always has been. The panel is hidden until a goal is configured.
+
+- **Outbound links.** With `CAIRN_OUTBOUND_LINKS=true` the beacon reports
+  clicks on links to other sites, and a new panel ranks them. Only the host is
+  sent and stored, never the URL. Off by default. Adds
+  `EntryType::Outbound`, `Dimension::OutboundHost` and `Metric::OutboundClicks`.
+
+### Changed
+
+- **The overview chart is redrawn.** It has a scale, a filled curve, a line for
+  visitors beside pageviews, a label on the high point and a readout that
+  follows the pointer. Click a day to open it hour by hour. It is still
+  server-rendered SVG that needs no JavaScript, with the same table beneath. The
+  line for the current day stops at the current hour instead of dropping to
+  zero for the hours still to come.
+
+### Fixed
+
+- **Visitors were under-reported for periods older than the raw data.** Daily
+  visitor counts are pruned with the raw entries, after 30 days by default,
+  while pageviews are kept. The 90-day and 12-month views added up only the
+  counts that were left and showed the result as the whole period's visitors.
+  The figure is now left blank with a note saying why, and so is any comparison
+  against a period that has lost its counts.
+
+### Upgrading
+
+Run `php artisan migrate`. It creates one table, `cairn_annotations`.
+
+If your published config lists its widgets, add
+`Divoto\Cairn\Widgets\Shipped\Goals::class` and
+`Divoto\Cairn\Widgets\Shipped\OutboundLinks::class` to show the new panels. If
+you published `cairn-views`, the overview and dashboard templates have changed
+and your copies will keep the old chart until you publish them again.
+
 ## [1.3.0] - 2026-10-24
 
 The dashboard opens on Today, and two new panels report numbers Cairn was

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Divoto\Cairn;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Divoto\Cairn\Annotations\Annotations;
 use Divoto\Cairn\Contracts\Ingest;
 use Divoto\Cairn\Contracts\Presence;
 use Divoto\Cairn\Contracts\Storage;
 use Divoto\Cairn\Contracts\TenantResolver;
 use Divoto\Cairn\Contracts\UniqueCounter;
+use Divoto\Cairn\Data\Annotation;
 use Divoto\Cairn\Data\Entry;
 use Divoto\Cairn\Enums\DeclineReason;
 use Divoto\Cairn\Enums\EntryType;
@@ -51,6 +54,7 @@ final class Cairn
         private readonly SessionResolver $sessions,
         private readonly TenantResolver $tenants,
         private readonly OptOut $optOut,
+        private readonly Annotations $annotations,
     ) {}
 
     /**
@@ -214,7 +218,31 @@ final class Cairn
             $this->uniques,
             $this->presence,
             $this->tenants,
+            $this->visitorsSince(),
         );
+    }
+
+    /**
+     * Mark a moment on the overview chart: a deploy, a campaign, an outage.
+     *
+     * The label is shown to everyone who can open the dashboard and is kept
+     * until it is deleted, so it is no place for a person's name.
+     */
+    public function annotate(string $label, ?CarbonInterface $at = null): void
+    {
+        $this->safely(function () use ($label, $at): void {
+            $this->annotations->add($label, $at);
+        });
+    }
+
+    /**
+     * The annotations in a window, oldest first.
+     *
+     * @return list<Annotation>
+     */
+    public function annotations(CarbonInterface $from, CarbonInterface $to): array
+    {
+        return $this->safely(fn (): array => $this->annotations->between($from, $to)) ?? [];
     }
 
     /**
@@ -271,6 +299,20 @@ final class Cairn
 
             return null;
         }
+    }
+
+    /**
+     * The first day whose visitor counts are still kept.
+     *
+     * They are pruned with the raw entries, so they share that window.
+     */
+    private function visitorsSince(): ?CarbonImmutable
+    {
+        $days = config('cairn.retention.entries');
+
+        return is_numeric($days) && (int) $days > 0
+            ? CarbonImmutable::now('UTC')->startOfDay()->subDays((int) $days)
+            : null;
     }
 
     /**

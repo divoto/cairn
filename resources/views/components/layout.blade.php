@@ -18,7 +18,7 @@
 
     <title>{{ $title ?? 'Cairn' }}</title>
 
-    {{-- Inlined: ~8KB, smaller than the request that would fetch it, and it
+    {{-- Inlined: ~18KB, smaller than the request that would fetch it, and it
          cannot break when a deployment forgets to republish assets. --}}
     <style>{!! Divoto\Cairn\Support\Assets::css() !!}</style>
 </head>

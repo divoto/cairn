@@ -64,6 +64,12 @@ final readonly class DatabaseStorage implements Storage
     private const ERROR_PAGES_PER_BUCKET = 100;
 
     /**
+     * How many outbound hosts one bucket keeps, for the same reason: the host
+     * is reported by a browser, and nothing bounds what a script can send.
+     */
+    private const OUTBOUND_HOSTS_PER_BUCKET = 100;
+
+    /**
      * Google's "good" thresholds for the Core Web Vitals.
      *
      * Constants rather than config: they are the published definition of the
@@ -212,6 +218,7 @@ final readonly class DatabaseStorage implements Storage
             $overall = array_merge(
                 $this->measure($bucket, $end, $tenant),
                 $this->measureSessions($bucket, $end, $tenant),
+                $this->measureOutbound($bucket, $end, $tenant),
             );
 
             foreach ($overall as $metric => $value) {
@@ -228,6 +235,7 @@ final readonly class DatabaseStorage implements Storage
                 $measured = match (true) {
                     $dimension->source() === DimensionSource::Sessions => $this->measureSessionsBy($bucket, $end, $tenant, $dimension),
                     $dimension === Dimension::ErrorPage => $this->measureErrorPages($bucket, $end, $tenant),
+                    $dimension === Dimension::OutboundHost => $this->measureOutboundHosts($bucket, $end, $tenant),
                     $dimension->isComposite() => $this->measureSubjects($bucket, $end, $tenant),
                     default => $this->measureBy($bucket, $end, $tenant, $dimension),
                 };
@@ -432,6 +440,50 @@ final readonly class DatabaseStorage implements Storage
 
             $key = ErrorPageKey::for((int) $status, $url, is_string($referrer) ? $referrer : null);
             $out[$key] = [Metric::Errors->value => is_numeric($data['m_errors'] ?? null) ? (float) $data['m_errors'] : 0.0];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Count every outbound click in a bucket, whichever host it led to.
+     *
+     * @return array<string, float>
+     */
+    private function measureOutbound(CarbonImmutable $from, CarbonImmutable $to, string $tenant): array
+    {
+        $clicks = $this->entriesIn($from, $to, $tenant)->where('type', EntryType::Outbound->value)->count();
+
+        return $clicks === 0 ? [] : [Metric::OutboundClicks->value => (float) $clicks];
+    }
+
+    /**
+     * Count outbound clicks by the host they led to, the busiest first.
+     *
+     * @return array<string, array<string, float>>
+     */
+    private function measureOutboundHosts(CarbonImmutable $from, CarbonImmutable $to, string $tenant): array
+    {
+        $rows = $this->entriesIn($from, $to, $tenant)
+            ->where('type', EntryType::Outbound->value)
+            ->whereNotNull('name')
+            ->groupBy('name')
+            ->selectRaw('name, count(*) as m_clicks')
+            ->orderByDesc('m_clicks')
+            ->orderBy('name')
+            ->limit(self::OUTBOUND_HOSTS_PER_BUCKET)
+            ->get();
+
+        $out = [];
+
+        foreach ($rows as $row) {
+            $data = (array) $row;
+            $host = $data['name'] ?? null;
+            $clicks = $data['m_clicks'] ?? null;
+
+            if (is_string($host) && is_numeric($clicks)) {
+                $out[$host] = [Metric::OutboundClicks->value => (float) $clicks];
+            }
         }
 
         return $out;
