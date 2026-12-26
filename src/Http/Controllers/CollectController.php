@@ -18,6 +18,7 @@ use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -191,13 +192,19 @@ final readonly class CollectController
 
     /**
      * Whether the server recorded this visitor viewing a page recently.
-     *
-     * A page reached through a campaign link is stored with its UTM
-     * parameters and the browser reports the path alone, so the paths are what
-     * is compared. That is done here rather than in SQL because the set is one
-     * visitor's last hour, and engines disagree on how to escape a LIKE.
      */
     private function hasViewed(string $visitor, string $url): bool
+    {
+        return $this->recentViews($visitor)
+            ->distinct()
+            ->pluck('url')
+            ->contains(static fn (mixed $viewed): bool => self::isPage($viewed, $url));
+    }
+
+    /**
+     * The pageviews the server recorded for this visitor within the window.
+     */
+    private function recentViews(string $visitor): Builder
     {
         $connection = $this->connection();
 
@@ -205,10 +212,20 @@ final readonly class CollectController
             ->table(Tables::entries())
             ->where('visitor', Binary::bind($connection, $visitor))
             ->where('type', EntryType::Pageview->value)
-            ->where('occurred_at', '>=', CarbonImmutable::now('UTC')->subMinutes(self::WINDOW_MINUTES)->toDateTimeString())
-            ->distinct()
-            ->pluck('url')
-            ->contains(static fn (mixed $viewed): bool => is_string($viewed) && explode('?', $viewed)[0] === $url);
+            ->where('occurred_at', '>=', CarbonImmutable::now('UTC')->subMinutes(self::WINDOW_MINUTES)->toDateTimeString());
+    }
+
+    /**
+     * Whether a recorded URL is the page the browser named.
+     *
+     * A page reached through a campaign link is stored with its UTM
+     * parameters and the browser reports the path alone, so the paths are what
+     * is compared. That is done here rather than in SQL because the set is one
+     * visitor's last hour, and engines disagree on how to escape a LIKE.
+     */
+    private static function isPage(mixed $viewed, string $url): bool
+    {
+        return is_string($viewed) && explode('?', $viewed)[0] === $url;
     }
 
     /**
@@ -302,24 +319,23 @@ final readonly class CollectController
     }
 
     /**
-     * The id of the most recent unmeasured entry this visitor made for a URL.
+     * The id of this visitor's most recent unmeasured pageview of a URL.
      *
      * This is what ties a measurement to something the server already saw.
+     * Pageviews only: an event or an outbound click carries the URL of the page
+     * it happened on, and is newer than the pageview the numbers belong to.
      * Returns the id rather than a row, so nothing downstream has to reason
      * about an untyped database object.
      */
     private function recentEntryId(string $visitor, string $url): int|string|null
     {
-        $connection = $this->connection();
-
-        $id = $connection
-            ->table(Tables::entries())
-            ->where('visitor', Binary::bind($connection, $visitor))
-            ->where('url', $url)
-            ->where('occurred_at', '>=', CarbonImmutable::now('UTC')->subMinutes(self::WINDOW_MINUTES)->toDateTimeString())
+        $id = $this->recentViews($visitor)
             ->whereNull('time_on_page')
             ->orderByDesc('occurred_at')
-            ->value('id');
+            ->pluck('url', 'id')
+            ->filter(static fn (mixed $viewed): bool => self::isPage($viewed, $url))
+            ->keys()
+            ->first();
 
         return is_int($id) || is_string($id) ? $id : null;
     }

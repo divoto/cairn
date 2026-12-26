@@ -59,6 +59,15 @@ annotations, goals and outbound links.
   The figure is now left blank with a note saying why, and so is any comparison
   against a period that has lost its counts.
 
+- **Pages reached through a campaign link were never measured.** Such a page is
+  recorded with its `utm_` parameters and the beacon reports the path alone, so
+  the two never matched and the time on page, scroll depth and Core Web Vitals
+  were dropped. Past visits cannot be recovered.
+
+- **A measurement could land on an event instead of its pageview.** When an
+  event was recorded on a page after it loaded, the beacon's numbers were
+  written to the event. They now only ever go to a pageview.
+
 ### Upgrading
 
 Run `php artisan migrate`. It creates one table, `cairn_annotations`.
