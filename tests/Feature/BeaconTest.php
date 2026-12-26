@@ -415,6 +415,38 @@ it('accepts a same-host Origin from a browser that sends no Sec-Fetch-Site', fun
     expect(beaconEntries()->value('time_on_page'))->toBe(42);
 });
 
+/**
+ * The entry keeps its UTM parameters and the browser reports the path alone.
+ */
+it('accepts measurements for a page reached through a campaign link', function (): void {
+    recordPageview('/pricing?utm_source=newsletter');
+
+    postBeacon(['url' => '/pricing', 'seconds' => 42, 'scroll' => 80])->assertNoContent();
+
+    $row = (array) beaconEntries()->sole();
+
+    expect($row['url'])->toBe('/pricing?utm_source=newsletter')
+        ->and($row['time_on_page'])->toBe(42)
+        ->and($row['scroll_depth'])->toBe(80);
+});
+
+/**
+ * An event or an outbound click is newer than the pageview it happened on and
+ * carries the same URL.
+ */
+it('measures the pageview rather than something that happened on it', function (string $type): void {
+    recordPageview();
+
+    $row = (array) beaconEntries()->sole();
+    unset($row['id']);
+    beaconEntries()->insert([...$row, 'type' => $type, 'name' => 'x', 'occurred_at' => now('UTC')->addSecond()->toDateTimeString()]);
+
+    postBeacon(['url' => '/pricing', 'seconds' => 42])->assertNoContent();
+
+    expect(beaconEntries()->where('type', 'pageview')->value('time_on_page'))->toBe(42)
+        ->and(beaconEntries()->where('type', $type)->value('time_on_page'))->toBeNull();
+})->with(['event', 'conversion', 'outbound']);
+
 it('rejects measurements for a page the server never saw', function (): void {
     recordPageview();
 
