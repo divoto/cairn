@@ -68,6 +68,11 @@ annotations, goals and outbound links.
   event was recorded on a page after it loaded, the beacon's numbers were
   written to the event. They now only ever go to a pageview.
 
+- **Long names were cut off and wide tables ran off a phone's screen.** Names
+  now wrap instead of ending in an ellipsis. On a narrow screen a table with
+  more than one figure puts the name on its own line with the labelled figures
+  below it.
+
 ### Upgrading
 
 Run `php artisan migrate`. It creates one table, `cairn_annotations`.
