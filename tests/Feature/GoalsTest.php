@@ -56,6 +56,15 @@ function reachGoals(int $sessions = 10): void
     }
 }
 
+it('labels each figure, for the phone layout that has no header row', function (): void {
+    config()->set('cairn.goals', ['Signed up' => ['event' => 'signed_up']]);
+    reachGoals();
+
+    cairnTest()->get('/cairn')->assertOk()
+        ->assertSee('class="stacked" style="--columns: 2"', false)
+        ->assertSee('data-label="Conversion rate">40.0%', false);
+});
+
 it('counts a route reached and an event or conversion fired', function (): void {
     config()->set('cairn.goals', [
         'Signed up' => ['event' => 'signed_up'],

@@ -581,7 +581,8 @@ th {
     border-bottom: 1px solid var(--edge-soft);
 }
 
-th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; }
+td.num { white-space: nowrap; }
 
 td {
     padding: 8px 0;
@@ -590,13 +591,14 @@ td {
 }
 tr:last-child td { border-bottom: 0; }
 
+/* A long name wraps rather than being cut: there is no hover on a phone to
+   read the rest of it with. The minimum keeps a URL, which may break anywhere,
+   from being squeezed to a few letters a line. */
 .cell {
     position: relative;
     display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 7em;
+    overflow-wrap: anywhere;
     text-decoration: none;
     padding: 2px 6px;
     margin: -2px -6px;
@@ -635,9 +637,7 @@ a.cell:hover { background: var(--accent-soft); color: var(--accent); }
 .feed .page {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 .feed time { font-size: 11.5px; color: var(--ink-faint); white-space: nowrap; }
 
@@ -688,4 +688,38 @@ a.cell:hover { background: var(--accent-soft); color: var(--accent); }
     .chart-x { left: 34px; }
     .chart-x span:nth-child(even) { display: none; }
     .dates { width: 100%; justify-content: space-between; }
+
+    /* Two or more figures leave no room for a name on a phone. The name
+       takes a line of its own, with each labelled figure below it. */
+    .stacked, .stacked tbody { display: block; }
+    .stacked caption { display: block; }
+    .stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .stacked tr {
+        display: grid;
+        grid-template-columns: repeat(var(--columns), 1fr);
+        align-items: end;
+        gap: 8px 12px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--edge-soft);
+    }
+    .stacked tr:last-child { border-bottom: 0; }
+    .stacked td { padding: 0; border-bottom: 0; }
+    .stacked td:first-child { grid-column: 1 / -1; font-weight: 500; }
+    .stacked td.num { text-align: left; }
+    .stacked td.num::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 11.5px;
+        color: var(--ink-faint);
+        white-space: normal;
+    }
+}
+
+/* The dates and both arrows fill a phone's width, so the button goes below. */
+@media (max-width: 420px) {
+    .dates { flex-wrap: wrap; gap: 4px; }
+    .dates .step { padding: 3px 8px 5px; }
+    .dates label { flex: 1 1 0; min-width: 0; }
+    .dates input { width: 100%; }
+    .dates button { order: 1; flex: 1 0 100%; }
 }

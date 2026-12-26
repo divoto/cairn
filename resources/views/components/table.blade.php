@@ -11,7 +11,7 @@
     $largest = max(1.0, $rows->max(fn ($row) => $row->metric($primary) ?? 0.0) ?: 1.0);
 @endphp
 
-<table>
+<table @if (count($metrics) > 1) class="stacked" style="--columns: {{ min(count($metrics), 4) }}" @endif>
     <caption class="sr-caption">{{ $title }}, ranked by {{ strtolower($primary->label()) }}</caption>
     <thead>
         <tr>
@@ -49,7 +49,7 @@
                     @endif
                 </td>
                 @foreach ($metrics as $metric)
-                    <td class="num">{{ Divoto\Cairn\Support\Format::metric($metric, $row->metric($metric)) }}</td>
+                    <td class="num" data-label="{{ $metric->label() }}">{{ Divoto\Cairn\Support\Format::metric($metric, $row->metric($metric)) }}</td>
                 @endforeach
             </tr>
         @endforeach
