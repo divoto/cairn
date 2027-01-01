@@ -50,7 +50,7 @@
     },
     "require-dev": {
         "geoip2/geoip2": "^3.0",
-        "inertiajs/inertia-laravel": "^2.0",
+        "inertiajs/inertia-laravel": "^3.8",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.20",
         "laravel/pulse": "^1.4.4",
