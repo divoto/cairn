@@ -344,6 +344,11 @@ Redis is required to run the test suite — not to use Cairn, but because the
 driver-parity tests exercise both drivers against a real server rather than
 skipping one.
 
+## Support Cairn
+
+Cairn is free and MIT licensed. If it is useful to you, you can
+[buy me a coffee](https://buymeacoffee.com/divoton).
+
 ## Status
 
 **Stable.** Cairn follows semantic versioning from `1.0.0`. The `Cairn` facade,

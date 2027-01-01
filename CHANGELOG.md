@@ -14,6 +14,12 @@ release.
 
 ## [Unreleased]
 
+### Added
+
+- **A way to support Cairn.** A Buy Me a Coffee link in the README and in the
+  package's Composer metadata, so `composer fund` lists it. Nothing is added to
+  the dashboard.
+
 ## [1.4.0] - 2026-12-26
 
 Any dates you like, a new chart, and three things to put beside the numbers:
